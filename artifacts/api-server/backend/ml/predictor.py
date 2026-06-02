@@ -2,7 +2,7 @@ import os
 import pickle
 import logging
 import numpy as np
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List
 
 logger = logging.getLogger(__name__)
 
@@ -34,48 +34,61 @@ def load_models():
 
 def _safe_encode(encoder, value: str, default: int = 0) -> int:
     try:
-        if hasattr(encoder, 'classes_') and value not in encoder.classes_:
+        if hasattr(encoder, "classes_") and value not in encoder.classes_:
             return default
         return int(encoder.transform([value])[0])
     except Exception:
         return default
 
 
-def predict(event: Dict[str, Any]) -> Dict[str, Any]:
-    month = str(event.get("Month", "Jan"))
-    date_val = int(event.get("Date", 1)) if str(event.get("Date", "1")).isdigit() else 1
-    level = str(event.get("Level", "INFO"))
-    component = str(event.get("Component", "unknown"))
-    pid = int(event.get("PID", 0)) if str(event.get("PID", "0")).isdigit() else 0
-    content = str(event.get("Content", ""))
-    event_template = str(event.get("EventTemplate", "Uncategorized"))
+def predict_batch(events: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Predict for a list of events in one vectorized pass — much faster than per-row."""
+    if not events:
+        return []
 
     if _model_loaded and _model and _vectorizer and _encoders:
         try:
-            month_enc = _safe_encode(_encoders["month"], month)
-            level_enc = _safe_encode(_encoders["level"], level)
-            component_enc = _safe_encode(_encoders["component"], component)
-            template_enc = _safe_encode(_encoders["event_template"], event_template)
+            months, dates, levels, components, pids, templates, contents = [], [], [], [], [], [], []
+            for e in events:
+                months.append(_safe_encode(_encoders["month"], str(e.get("Month", "Jan"))))
+                raw_date = str(e.get("Date", "1"))
+                dates.append(int(raw_date) if raw_date.isdigit() else 1)
+                levels.append(_safe_encode(_encoders["level"], str(e.get("Level", "INFO"))))
+                components.append(_safe_encode(_encoders["component"], str(e.get("Component", "unknown"))))
+                raw_pid = str(e.get("PID", "0"))
+                pids.append(int(raw_pid) if raw_pid.isdigit() else 0)
+                templates.append(_safe_encode(_encoders["event_template"], str(e.get("EventTemplate", "Uncategorized"))))
+                contents.append(str(e.get("Content", "")))
 
-            content_vec = _vectorizer.transform([content]).toarray()
-            base_features = np.array([[month_enc, date_val, level_enc, component_enc, pid, template_enc]])
-            features = np.hstack((base_features, content_vec))
+            base_features = np.column_stack([months, dates, levels, components, pids, templates])
+            content_vecs = _vectorizer.transform(contents).toarray()
+            features = np.hstack([base_features, content_vecs])
 
-            prediction = int(_model.predict(features)[0])
-            proba = _model.predict_proba(features)[0]
-            confidence = float(proba[prediction])
+            predictions = _model.predict(features).astype(int)
+            probas = _model.predict_proba(features)
 
-            risk_score = _compute_risk_score(event_template, content, confidence, prediction)
-            return {
-                "prediction": prediction,
-                "confidence": round(confidence, 4),
-                "risk_score": risk_score,
-                "is_malicious": prediction == 1,
-            }
-        except Exception as e:
-            logger.warning(f"ML prediction failed: {e}. Falling back to rule-based scoring.")
+            results = []
+            for i, e in enumerate(events):
+                pred = int(predictions[i])
+                conf = float(probas[i][pred])
+                risk = _compute_risk_score(str(e.get("EventTemplate", "")), str(e.get("Content", "")), conf, pred)
+                results.append({
+                    "prediction": pred,
+                    "confidence": round(conf, 4),
+                    "risk_score": risk,
+                    "is_malicious": pred == 1,
+                })
+            return results
+        except Exception as ex:
+            logger.warning(f"Batch ML prediction failed: {ex}. Falling back to rule-based.")
 
-    return _rule_based_scoring(event_template, content)
+    return [_rule_based_scoring(str(e.get("EventTemplate", "")), str(e.get("Content", ""))) for e in events]
+
+
+def predict(event: Dict[str, Any]) -> Dict[str, Any]:
+    """Single-row prediction — wraps predict_batch for convenience."""
+    results = predict_batch([event])
+    return results[0] if results else _rule_based_scoring("", "")
 
 
 def _rule_based_scoring(event_template: str, content: str) -> Dict[str, Any]:
@@ -83,29 +96,19 @@ def _rule_based_scoring(event_template: str, content: str) -> Dict[str, Any]:
     template_lower = event_template.lower()
 
     risk = 0
-    if "privilege escalation" in template_lower:
-        risk += 40
-    if "command execution" in template_lower:
-        risk += 30
-    if "unauthorized access" in template_lower:
-        risk += 35
-    if "user added" in template_lower:
-        risk += 20
-    if "group membership" in template_lower:
-        risk += 20
-    if "powershell" in content_lower:
-        risk += 25
-    if "encoded" in content_lower or "base64" in content_lower:
-        risk += 30
-    if "failed" in content_lower or "denied" in content_lower:
-        risk += 15
-    if "sudo" in content_lower or "root" in content_lower:
-        risk += 20
+    if "privilege escalation" in template_lower: risk += 40
+    if "command execution" in template_lower: risk += 30
+    if "unauthorized access" in template_lower: risk += 35
+    if "user added" in template_lower: risk += 20
+    if "group membership" in template_lower: risk += 20
+    if "powershell" in content_lower: risk += 25
+    if "encoded" in content_lower or "base64" in content_lower: risk += 30
+    if "failed" in content_lower or "denied" in content_lower: risk += 15
+    if "sudo" in content_lower or "root" in content_lower: risk += 20
 
     risk = min(risk, 100)
     is_malicious = risk >= 50
     confidence = min(0.5 + risk / 200, 0.95)
-
     return {
         "prediction": 1 if is_malicious else 0,
         "confidence": round(confidence, 4),
@@ -115,35 +118,21 @@ def _rule_based_scoring(event_template: str, content: str) -> Dict[str, Any]:
 
 
 def _compute_risk_score(event_template: str, content: str, confidence: float, prediction: int) -> int:
-    if prediction == 0:
-        base = int(confidence * 20)
-    else:
-        base = int(confidence * 70) + 20
-
-    template_lower = event_template.lower()
-    content_lower = content.lower()
-
-    if "privilege escalation" in template_lower:
-        base += 20
-    if "command execution" in template_lower:
-        base += 15
-    if "powershell" in content_lower:
-        base += 10
-    if "encoded" in content_lower or "base64" in content_lower:
-        base += 15
-    if "unauthorized" in template_lower:
-        base += 15
-
+    base = int(confidence * 20) if prediction == 0 else int(confidence * 70) + 20
+    tl = event_template.lower()
+    cl = content.lower()
+    if "privilege escalation" in tl: base += 20
+    if "command execution" in tl: base += 15
+    if "powershell" in cl: base += 10
+    if "encoded" in cl or "base64" in cl: base += 15
+    if "unauthorized" in tl: base += 15
     return min(base, 100)
 
 
 def get_severity(risk_score: int) -> str:
-    if risk_score >= 80:
-        return "critical"
-    elif risk_score >= 60:
-        return "high"
-    elif risk_score >= 40:
-        return "medium"
+    if risk_score >= 80: return "critical"
+    if risk_score >= 60: return "high"
+    if risk_score >= 40: return "medium"
     return "low"
 
 

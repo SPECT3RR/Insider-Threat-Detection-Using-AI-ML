@@ -44,7 +44,7 @@ export default function UploadLogs() {
   const handleUpload = async () => {
     if (!selectedFile) return;
     setUploading(true);
-    setProgress(10);
+    setProgress(5);
     setError(null);
     setResult(null);
 
@@ -52,9 +52,16 @@ export default function UploadLogs() {
     const formData = new FormData();
     formData.append("file", selectedFile);
 
+    // Slower progress ramp for large files — stalls at 80% until server responds
+    let tick = 0;
     const progressInterval = setInterval(() => {
-      setProgress((p) => Math.min(p + 8, 85));
-    }, 400);
+      tick++;
+      setProgress((p) => {
+        if (p >= 80) return p; // hold at 80 — wait for server
+        const increment = tick < 5 ? 12 : tick < 15 ? 5 : 2;
+        return Math.min(p + increment, 80);
+      });
+    }, 600);
 
     try {
       const resp = await fetch("/api/logs/upload", {
