@@ -4,8 +4,19 @@ import { getGetDashboardQueryKey, getListAlertsQueryKey, getListEventsQueryKey }
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Upload, FileText, CheckCircle, AlertCircle, X, Info } from "lucide-react";
+import { Upload, FileText, CheckCircle, AlertCircle, X, Info, Trash2, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 export default function UploadLogs() {
   const { toast } = useToast();
@@ -22,6 +33,33 @@ export default function UploadLogs() {
     alertsGenerated: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
+
+  const handleClearAllData = async () => {
+    setClearing(true);
+    try {
+      const token = localStorage.getItem("insider_guard_token");
+      const resp = await fetch("/api/logs/all", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!resp.ok) {
+        const data = await resp.json();
+        throw new Error(data.detail || "Failed to clear data");
+      }
+      const data = await resp.json();
+      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListEventsQueryKey() });
+      setResult(null);
+      setSelectedFile(null);
+      toast({ title: "Data cleared", description: data.message });
+    } catch (err: any) {
+      toast({ title: "Clear failed", description: err.message, variant: "destructive" });
+    } finally {
+      setClearing(false);
+    }
+  };
 
   const handleFile = (file: File) => {
     const name = file.name.toLowerCase();
@@ -230,6 +268,48 @@ export default function UploadLogs() {
               <p>XGBoost classifier trained on system audit logs.</p>
               <p>TF-IDF vectorization of event content for feature extraction.</p>
               <p>Risk scores 0–100 with severity classification.</p>
+            </CardContent>
+          </Card>
+
+          <Card className="border-destructive/30">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold flex items-center gap-2 text-destructive">
+                <Trash2 className="h-4 w-4" />
+                Danger Zone
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-xs text-muted-foreground">
+                Permanently delete all events, alerts, and risk scores. Audit logs are preserved.
+              </p>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="destructive" size="sm" className="w-full" disabled={clearing}>
+                    {clearing ? (
+                      <><Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />Clearing…</>
+                    ) : (
+                      <><Trash2 className="h-3.5 w-3.5 mr-1.5" />Clear All Data</>
+                    )}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Clear all platform data?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will permanently delete all events, alerts, and risk scores from the database. This action cannot be undone. Audit logs will be preserved.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                      onClick={handleClearAllData}
+                    >
+                      Yes, clear everything
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </CardContent>
           </Card>
         </div>

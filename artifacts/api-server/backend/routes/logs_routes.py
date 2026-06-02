@@ -218,6 +218,34 @@ def _parse_evtx_stub(content: bytes, filename: str) -> list:
     }]
 
 
+# ── Clear all data ──────────────────────────────────────────────────────────────
+
+@router.delete("/logs/all")
+async def clear_all_data(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Delete all events, alerts, and risk scores. Audit logs are preserved."""
+    alert_count = db.query(models.Alert).count()
+    event_count = db.query(models.Event).count()
+    db.query(models.Alert).delete()
+    db.query(models.RiskScore).delete()
+    db.query(models.Event).delete()
+    db.commit()
+
+    db.add(models.AuditLog(
+        action="DATA_CLEARED",
+        user_id=current_user.id,
+        details=f"All data cleared by {current_user.username}: {event_count} events, {alert_count} alerts deleted",
+        ip_address=request.client.host if request.client else None,
+        created_at=datetime.utcnow(),
+    ))
+    db.commit()
+
+    return {"message": f"Cleared {event_count} events and {alert_count} alerts", "eventsDeleted": event_count, "alertsDeleted": alert_count}
+
+
 # ── Events list ─────────────────────────────────────────────────────────────────
 
 @router.get("/events")
