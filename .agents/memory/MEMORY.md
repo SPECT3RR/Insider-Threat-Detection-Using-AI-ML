@@ -1,0 +1,2 @@
+- [InsiderGuard backend setup](insiderguard-backend.md) — FastAPI replaces Node.js api-server; uses absolute path in artifact.toml run command; Python 3.11 + all packages installed
+- [Wouter hooks-in-render-props bug](wouter-hooks-bug.md) — never call hooks inside wouter Route render props; always extract into named components

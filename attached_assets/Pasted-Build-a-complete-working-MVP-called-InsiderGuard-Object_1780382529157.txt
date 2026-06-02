@@ -1,0 +1,297 @@
+Build a complete working MVP called **InsiderGuard**.
+
+# Objective
+
+Create a privacy-focused Insider Threat Detection Platform for Windows environments using an already-trained machine learning model.
+
+The model files already exist:
+
+* xgboost_model.pkl
+* tfidf_vectorizer.pkl
+
+Do NOT retrain the model.
+
+The application must load these files and use them for prediction.
+
+The goal is to allow security analysts to upload Windows logs or receive Windows event logs, normalize them into the schema expected by the model, and receive insider-threat predictions through a professional dashboard.
+
+# Tech Stack
+
+Frontend:
+
+* React
+* TypeScript
+* TailwindCSS
+* shadcn/ui
+
+Backend:
+
+* Python FastAPI
+
+Database:
+
+* PostgreSQL
+
+Authentication:
+
+* JWT Authentication
+
+ML:
+
+* XGBoost
+* Pickle
+
+Deployment:
+
+* Replit compatible
+* Docker support optional
+
+# Core MVP Features
+
+## User Authentication
+
+Implement:
+
+* Register
+* Login
+* Logout
+* JWT Authentication
+* Password hashing using Argon2
+
+Roles:
+
+* Admin
+* Analyst
+
+## Dashboard
+
+Show:
+
+* Total Logs Processed
+* Threats Detected
+* High Risk Alerts
+* Recent Activity
+* User Risk Ranking
+
+## Windows Log Upload
+
+Allow analysts to:
+
+* Upload EVTX files
+* Upload CSV files
+* Upload JSON logs
+
+The system should parse uploaded files and store events in PostgreSQL.
+
+## Windows Event Normalization
+
+Create a normalization engine.
+
+Convert Windows Event IDs into model-compatible event templates.
+
+Examples:
+
+4625 → Unauthorized Access
+
+4672 → Privilege Escalation
+
+4688 → Command Execution
+
+4720 → User Added
+
+4728 → Group Membership Change
+
+Create output objects:
+
+{
+"Month": "Jul",
+"Date": "14",
+"Level": "INFO",
+"Component": "Security",
+"PID": 1234,
+"Content": "powershell.exe encoded command",
+"EventTemplate": "Command Execution"
+}
+
+This schema must match the model expectations.
+
+## Machine Learning Inference
+
+Load:
+
+xgboost_model.pkl
+
+tfidf_vectorizer.pkl
+
+during application startup.
+
+Create a prediction service.
+
+Input:
+
+Normalized Event
+
+Output:
+
+{
+"prediction": "malicious",
+"confidence": 0.98,
+"risk_score": 94
+}
+
+## Risk Scoring Engine
+
+Generate scores from 0–100.
+
+Weight factors:
+
+* Privilege Escalation
+* Failed Logins
+* PowerShell
+* Encoded Commands
+* New User Creation
+* Multiple Authentication Failures
+
+Severity Levels:
+
+* Low
+* Medium
+* High
+* Critical
+
+## Alert Generation
+
+Generate human-readable alerts.
+
+Example:
+
+"User executed PowerShell with encoded arguments following elevated privilege assignment. Potential privilege escalation detected."
+
+Store alerts in database.
+
+## Investigation View
+
+When clicking an alert show:
+
+* Raw Event
+* Normalized Event
+* Prediction
+* Confidence
+* Risk Score
+* Timeline
+
+## Audit Logging
+
+Log:
+
+* Login Events
+* User Actions
+* File Uploads
+* Alert Reviews
+
+Store all actions in audit_logs table.
+
+# Privacy Requirements
+
+Implement:
+
+* Username hashing before storage in event records
+* AES-256 encryption for uploaded logs
+* Secure password storage
+* Role-based access controls
+* Data retention settings
+
+# Database Tables
+
+users
+
+roles
+
+events
+
+alerts
+
+predictions
+
+risk_scores
+
+audit_logs
+
+settings
+
+# API Endpoints
+
+POST /auth/register
+
+POST /auth/login
+
+POST /logs/upload
+
+POST /predict
+
+GET /alerts
+
+GET /alerts/{id}
+
+GET /dashboard
+
+GET /audit
+
+# Frontend Pages
+
+/login
+
+/dashboard
+
+/alerts
+
+/investigation
+
+/audit
+
+/settings
+
+# UI Design
+
+Professional SOC Dashboard.
+
+Dark mode.
+
+Modern enterprise appearance.
+
+Use cards, charts, tables, badges, and severity indicators.
+
+# Project Structure
+
+/frontend
+
+/backend
+
+/backend/models
+
+/backend/routes
+
+/backend/services
+
+/backend/ml
+
+/backend/security
+
+/backend/database
+
+# Deliverables
+
+Generate:
+
+* Complete frontend
+* Complete backend
+* PostgreSQL schema
+* Authentication
+* ML integration
+* Dashboard
+* Alert management
+* Documentation
+* README
+* Environment variables template
+
+The application must run immediately in Replit with minimal configuration.

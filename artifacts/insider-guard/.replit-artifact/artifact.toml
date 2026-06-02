@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "InsiderGuard"
+version = "1.0.0"
+id = "artifacts/insider-guard"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25551
+
+[services.development]
+run = "pnpm --filter @workspace/insider-guard run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/insider-guard", "run", "build" ]
+publicDir = "artifacts/insider-guard/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25551"
+BASE_PATH = "/"
