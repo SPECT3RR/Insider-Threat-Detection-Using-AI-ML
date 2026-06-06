@@ -10,6 +10,12 @@ out-tsc
 
 # dependencies
 node_modules
+.pnpm-store/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.venv/
 
 # IDEs and editors
 /.idea

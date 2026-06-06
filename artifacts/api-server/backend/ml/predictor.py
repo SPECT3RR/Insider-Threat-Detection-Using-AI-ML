@@ -104,7 +104,7 @@ def _rule_based_scoring(event_template: str, content: str) -> Dict[str, Any]:
     if "powershell" in content_lower: risk += 25
     if "encoded" in content_lower or "base64" in content_lower: risk += 30
     if "failed" in content_lower or "denied" in content_lower: risk += 15
-    if "sudo" in content_lower or "root" in content_lower: risk += 20
+    if "sudo" in content_lower or "euid=0" in content_lower: risk += 20
 
     risk = min(risk, 100)
     is_malicious = risk >= 50

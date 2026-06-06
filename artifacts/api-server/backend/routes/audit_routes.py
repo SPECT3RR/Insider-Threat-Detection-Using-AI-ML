@@ -4,6 +4,7 @@ from sqlalchemy import desc
 from database import get_db
 import models
 from auth import get_current_user
+from services.time_utils import utc_isoformat
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -26,7 +27,7 @@ async def list_audit_logs(
                 "username": log.user.username if log.user else None,
                 "details": log.details,
                 "ipAddress": log.ip_address,
-                "createdAt": log.created_at.isoformat() if log.created_at else None,
+                "createdAt": utc_isoformat(log.created_at) if log.created_at else None,
             }
             for log in logs
         ],

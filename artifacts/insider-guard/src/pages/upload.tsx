@@ -1,10 +1,23 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetDashboardQueryKey, getListAlertsQueryKey, getListEventsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { Upload, FileText, CheckCircle, AlertCircle, X, Info, Trash2, Loader2 } from "lucide-react";
+import {
+  Upload,
+  FileText,
+  CheckCircle,
+  AlertCircle,
+  X,
+  Info,
+  Trash2,
+  Loader2,
+  Radio,
+  Play,
+  Square,
+  Clock3,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -17,6 +30,46 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+
+type LiveLogStatus = {
+  running: boolean;
+  platform: string;
+  intervalSeconds: number;
+  batchSizeLimit: number;
+  sources: string[];
+  sourceErrors: Record<string, string>;
+  startedAt: string | null;
+  lastBatchAt: string | null;
+  nextBatchAt: string | null;
+  lastError: string | null;
+  lastBatch: {
+    eventsProcessed: number;
+    threatsDetected: number;
+    alertsGenerated: number;
+  };
+  totals: {
+    eventsProcessed: number;
+    threatsDetected: number;
+    alertsGenerated: number;
+  };
+};
+
+async function requestLiveStatus(path = "/status", method = "GET"): Promise<LiveLogStatus> {
+  const token = localStorage.getItem("insider_guard_token");
+  const response = await fetch(`/api/live-logs${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(path === "/start" ? { body: JSON.stringify({ intervalSeconds: 30 }) } : {}),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "Could not update live monitoring");
+  }
+  return response.json();
+}
 
 export default function UploadLogs() {
   const { toast } = useToast();
@@ -34,6 +87,55 @@ export default function UploadLogs() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<LiveLogStatus | null>(null);
+  const [liveLoading, setLiveLoading] = useState(true);
+  const [liveAction, setLiveAction] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadStatus = async () => {
+      try {
+        const status = await requestLiveStatus();
+        if (active) setLiveStatus(status);
+      } catch (err: any) {
+        if (active) {
+          setLiveStatus((current) =>
+            current ? { ...current, lastError: err.message } : current,
+          );
+        }
+      } finally {
+        if (active) setLiveLoading(false);
+      }
+    };
+
+    loadStatus();
+    const timer = window.setInterval(loadStatus, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const handleLiveAction = async (start: boolean) => {
+    setLiveAction(true);
+    try {
+      const status = await requestLiveStatus(start ? "/start" : "/stop", "POST");
+      setLiveStatus(status);
+      queryClient.invalidateQueries({ queryKey: getGetDashboardQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListAlertsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getListEventsQueryKey() });
+      toast({
+        title: start ? "Live monitoring started" : "Live monitoring stopped",
+        description: start
+          ? "Raw host logs will be normalized and scored every 30 seconds."
+          : "No new system logs will be collected.",
+      });
+    } catch (err: any) {
+      toast({ title: "Live monitoring failed", description: err.message, variant: "destructive" });
+    } finally {
+      setLiveAction(false);
+    }
+  };
 
   const handleClearAllData = async () => {
     setClearing(true);
@@ -135,11 +237,106 @@ export default function UploadLogs() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Upload Log Files</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Log Ingestion</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Upload Windows event logs for ML-powered insider threat analysis
+          Monitor this host continuously or analyze exported log files
         </p>
       </div>
+
+      <Card className={liveStatus?.running ? "border-green-500/40" : "border-border"}>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Radio className={`h-4 w-4 ${liveStatus?.running ? "text-green-400" : "text-muted-foreground"}`} />
+                Live System Logs
+                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs border ${
+                  liveStatus?.running
+                    ? "bg-green-500/10 text-green-400 border-green-500/30"
+                    : "bg-muted/20 text-muted-foreground border-border"
+                }`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${liveStatus?.running ? "bg-green-400 animate-pulse" : "bg-muted-foreground"}`} />
+                  {liveLoading ? "Checking" : liveStatus?.running ? "Running" : "Stopped"}
+                </span>
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">
+                Raw Windows Event Log or Linux audit/system entries are normalized, scored as a batch, and saved every 30 seconds.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant={liveStatus?.running ? "destructive" : "default"}
+              disabled={liveLoading || liveAction}
+              onClick={() => handleLiveAction(!liveStatus?.running)}
+            >
+              {liveAction ? (
+                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+              ) : liveStatus?.running ? (
+                <Square className="h-3.5 w-3.5 mr-1.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5 mr-1.5" />
+              )}
+              {liveStatus?.running ? "Stop Monitoring" : "Start Monitoring"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-muted/20 border border-border rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Host Platform</p>
+              <p className="text-sm font-medium capitalize mt-1">{liveStatus?.platform || "Detecting..."}</p>
+            </div>
+            <div className="bg-muted/20 border border-border rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Readable Sources</p>
+              <p className="text-sm font-medium mt-1">{liveStatus?.sources.length ?? 0}</p>
+            </div>
+            <div className="bg-muted/20 border border-border rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Last Batch</p>
+              <p className="text-sm font-medium mt-1">
+                {liveStatus?.lastBatchAt ? new Date(liveStatus.lastBatchAt).toLocaleTimeString() : "Waiting"}
+              </p>
+            </div>
+            <div className="bg-muted/20 border border-border rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Session Events</p>
+              <p className="text-sm font-medium mt-1">{liveStatus?.totals.eventsProcessed ?? 0}</p>
+            </div>
+          </div>
+
+          {liveStatus?.sources.length ? (
+            <div className="flex items-start gap-2 mt-3 text-xs text-muted-foreground">
+              <Clock3 className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
+              <span>
+                Sources: {liveStatus.sources.join(", ")}
+                {liveStatus.nextBatchAt ? ` · Next batch at ${new Date(liveStatus.nextBatchAt).toLocaleTimeString()}` : ""}
+              </span>
+            </div>
+          ) : null}
+
+          {liveStatus?.lastError && (
+            <div className="mt-3 p-3 bg-destructive/10 border border-destructive/30 rounded-lg flex items-start gap-2">
+              <AlertCircle className="h-4 w-4 text-destructive flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-medium text-destructive">Collector needs attention</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{liveStatus.lastError}</p>
+              </div>
+            </div>
+          )}
+
+          {liveStatus && Object.keys(liveStatus.sourceErrors).length > 0 && (
+            <div className="mt-3 p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg flex items-start gap-2">
+              <AlertCircle className="h-4 w-4 text-yellow-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-xs font-medium text-yellow-400">Some log sources are unavailable</p>
+                {Object.entries(liveStatus.sourceErrors).map(([source, message]) => (
+                  <p key={source} className="text-xs text-muted-foreground mt-0.5">
+                    {source}: {message}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <div className="xl:col-span-2 space-y-4">

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 from database import get_db
 import models
 from auth import get_current_user
+from services.time_utils import utc_isoformat
 
 router = APIRouter(tags=["dashboard"])
 
@@ -53,7 +54,7 @@ async def get_recent_activity(
             "type": "alert",
             "message": alert.title,
             "severity": alert.severity,
-            "createdAt": alert.created_at.isoformat() if alert.created_at else datetime.utcnow().isoformat(),
+            "createdAt": utc_isoformat(alert.created_at),
         })
     return activity
 
@@ -100,7 +101,7 @@ async def get_user_risk_scores(
             "username": s.username,
             "riskScore": s.risk_score,
             "threatCount": s.threat_count,
-            "lastSeen": s.last_seen.isoformat() if s.last_seen else datetime.utcnow().isoformat(),
+            "lastSeen": utc_isoformat(s.last_seen),
         }
         for s in scores
     ]

@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 const navItems = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Alerts", href: "/alerts", icon: AlertTriangle },
-  { name: "Upload Logs", href: "/upload", icon: Upload },
+  { name: "Log Ingestion", href: "/upload", icon: Upload },
   { name: "Events Log", href: "/events", icon: Activity },
   { name: "Audit Trail", href: "/audit", icon: FileText },
   { name: "Settings", href: "/settings", icon: Settings },

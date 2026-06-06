@@ -1,4 +1,13 @@
-import { useGetDashboard, useGetUserRiskScores, useGetRecentActivity, useGetThreatTrend } from "@workspace/api-client-react";
+import {
+  getGetDashboardQueryKey,
+  getGetRecentActivityQueryKey,
+  getGetThreatTrendQueryKey,
+  getGetUserRiskScoresQueryKey,
+  useGetDashboard,
+  useGetUserRiskScores,
+  useGetRecentActivity,
+  useGetThreatTrend,
+} from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,10 +63,34 @@ function SeverityBadge({ severity }: { severity: string }) {
 }
 
 export default function Dashboard() {
-  const { data: stats, isLoading: statsLoading } = useGetDashboard();
-  const { data: riskScores, isLoading: riskLoading } = useGetUserRiskScores();
-  const { data: activity, isLoading: activityLoading } = useGetRecentActivity();
-  const { data: trend, isLoading: trendLoading } = useGetThreatTrend();
+  const { data: stats, isLoading: statsLoading } = useGetDashboard({
+    query: {
+      queryKey: getGetDashboardQueryKey(),
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: true,
+    },
+  });
+  const { data: riskScores, isLoading: riskLoading } = useGetUserRiskScores({
+    query: {
+      queryKey: getGetUserRiskScoresQueryKey(),
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: true,
+    },
+  });
+  const { data: activity, isLoading: activityLoading } = useGetRecentActivity({
+    query: {
+      queryKey: getGetRecentActivityQueryKey(),
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: true,
+    },
+  });
+  const { data: trend, isLoading: trendLoading } = useGetThreatTrend({
+    query: {
+      queryKey: getGetThreatTrendQueryKey(),
+      refetchInterval: 30_000,
+      refetchIntervalInBackground: true,
+    },
+  });
 
   const pieData = stats?.severityBreakdown
     ? Object.entries(stats.severityBreakdown)

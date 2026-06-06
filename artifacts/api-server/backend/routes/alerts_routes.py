@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from database import get_db
 import models
 from auth import get_current_user
+from services.time_utils import utc_isoformat
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
 
@@ -28,8 +29,8 @@ def alert_to_dict(alert: models.Alert) -> dict:
         "eventTemplate": alert.event_template,
         "rawEvent": alert.raw_event,
         "normalizedEvent": alert.normalized_event,
-        "createdAt": alert.created_at.isoformat() if alert.created_at else None,
-        "reviewedAt": alert.reviewed_at.isoformat() if alert.reviewed_at else None,
+        "createdAt": utc_isoformat(alert.created_at) if alert.created_at else None,
+        "reviewedAt": utc_isoformat(alert.reviewed_at) if alert.reviewed_at else None,
     }
 
 
@@ -67,13 +68,13 @@ async def get_alert(
 
     timeline = []
     timeline.append({
-        "timestamp": alert.created_at.isoformat() if alert.created_at else datetime.utcnow().isoformat(),
+        "timestamp": utc_isoformat(alert.created_at),
         "action": "Alert Created",
         "details": f"Alert generated with severity {alert.severity}",
     })
     if alert.reviewed_at:
         timeline.append({
-            "timestamp": alert.reviewed_at.isoformat(),
+            "timestamp": utc_isoformat(alert.reviewed_at),
             "action": f"Status Changed to {alert.status}",
             "details": alert.notes or "Status updated by analyst",
         })

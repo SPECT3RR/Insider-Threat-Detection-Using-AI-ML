@@ -8,6 +8,7 @@ from auth import (
     get_password_hash, verify_password, create_access_token,
     get_current_user, ACCESS_TOKEN_EXPIRE_MINUTES
 )
+from services.time_utils import utc_isoformat
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -69,7 +70,7 @@ async def register(body: RegisterRequest, request: Request, db: Session = Depend
             "username": user.username,
             "email": user.email,
             "role": user.role,
-            "createdAt": user.created_at.isoformat(),
+            "createdAt": utc_isoformat(user.created_at),
         }
     }
 
@@ -105,7 +106,7 @@ async def login(body: LoginRequest, request: Request, db: Session = Depends(get_
             "username": user.username,
             "email": user.email,
             "role": user.role,
-            "createdAt": user.created_at.isoformat(),
+            "createdAt": utc_isoformat(user.created_at),
         }
     }
 
@@ -117,7 +118,7 @@ async def get_me(current_user: models.User = Depends(get_current_user)):
         "username": current_user.username,
         "email": current_user.email,
         "role": current_user.role,
-        "createdAt": current_user.created_at.isoformat(),
+        "createdAt": utc_isoformat(current_user.created_at),
     }
 
 
